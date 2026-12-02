@@ -19,7 +19,7 @@
     for (const row of rows) {
       if (!row.length) continue;
       const heads = row.filter((c) => { const l = labelOf(c.t); return l && !clean(l.rest); });
-      if (heads.length >= 2 && heads.length === row.length) { headers = heads.map((c) => ({ no: labelOf(c.t).no, c: c.c })); cur = null; continue; }   /* a header row of "Group 1 | Group 2 | …": names sit below, one column per group */
+      if (heads.length === row.length && (heads.length >= 2 || headers)) { headers = heads.map((c) => ({ no: labelOf(c.t).no, c: c.c })); cur = null; continue; }   /* a header row of "Group 1 | Group 2 | …": names sit below, one column per group */
       if (headers) {
         row.forEach((c) => { let best = headers[0]; headers.forEach((h) => { if (Math.abs(h.c - c.c) < Math.abs(best.c - c.c)) best = h; }); push(best.no, c.t); });
         continue;
