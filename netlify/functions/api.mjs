@@ -8,7 +8,7 @@
 //   DELETE /api/admin/groups/:id         facilitator: remove a group AND its saved work (x-admin-pin header)
 //   POST /api/admin/reset                facilitator: erase everything (new session)    (x-admin-pin header)
 //   PUT  /api/admin/version              facilitator: choose the workshop version        (x-admin-pin header)
-//   GET  /api/people                     Seyfarth: names on the pre-arranged roster, for the worksheet QR page (names only)
+//   GET  /api/people                     Seyfarth / AI Transformation: names on the pre-arranged roster, for the worksheet QR page (names only)
 //   PUT  /api/people                     Seyfarth: a participant saves their challenge(s) from their phone
 //   GET  /api/groups/:id?k=KEY           group: setup + saved work               (group key)
 //   PUT  /api/groups/:id/state?k=KEY     group: save work                        (group key)
@@ -37,7 +37,9 @@ const newKey = () => crypto.randomUUID().replace(/-/g, "").slice(0, 8);
 
 // Workshop versions that run live (saved work, group links, facilitator view).
 // To make another version live, add its id here AND set live: true in the page's VERSIONS list.
-const LIVE_VERSIONS = new Set(["plg2", "sey"]);
+const LIVE_VERSIONS = new Set(["plg2", "sey", "ai"]);
+// Seyfarth and AI Transformation share the pre-arranged-roster flow (groups with names, worksheet QR page, a challenge per person).
+const isRoster = (v) => v === "sey" || v === "ai";
 
 /* Seyfarth: groups are pre-arranged with a roster of names. Each person saves their own challenge(s) from the worksheet QR page.
    A person is stored under person/<name>. Someone who is not on the roster can add themselves to a group ("extraGroup"). */
@@ -72,7 +74,7 @@ const membersOf = (g, persons) => {
   return out;
 };
 const setupOf = async (s, cfg, g) =>
-  versionOf(cfg) === "sey"
+  isRoster(versionOf(cfg))
     ? { members: membersOf(g, await listPersons(s)) }
     : { talent: g.talent, client: g.client };
 
@@ -109,12 +111,12 @@ export default async (req) => {
   /* ---------------- worksheet QR page (Seyfarth) ---------------- */
   if (parts[0] === "people" && parts.length === 1) {
     const cfg = await readConfig(s);
-    if (versionOf(cfg) !== "sey") return fail(404, "This isn’t open right now.");
+    if (!isRoster(versionOf(cfg))) return fail(404, "This isn’t open right now.");
     const persons = await listPersons(s);
     if (method === "GET") {
       const people = [];
       for (const g of cfg.groups) for (const m of membersOf(g, persons)) people.push({ name: m.name, group: g.id, done: m.challenges.length > 0 });
-      return json({ people, groups: cfg.groups.map((g) => g.id) });
+      return json({ people, groups: cfg.groups.map((g) => g.id), version: versionOf(cfg) });
     }
     if (method === "PUT") {
       const text = await req.text();
@@ -150,7 +152,7 @@ export default async (req) => {
 
     if (parts[1] === "groups" && parts.length === 2 && method === "GET") {
       const cfg = await readConfig(s);
-      const isSey = versionOf(cfg) === "sey";
+      const isSey = isRoster(versionOf(cfg));
       const persons = isSey ? await listPersons(s) : [];
       const groups = await Promise.all(
         cfg.groups.map(async (g) => {
@@ -191,7 +193,7 @@ export default async (req) => {
         seen.add(String(g.id));
         const prev = old.groups.find((x) => String(x.id) === String(g.id));
         const key = /^[a-z0-9]{6,16}$/.test(g.key || "") ? g.key : prev ? prev.key : newKey();
-        groups.push(version === "sey"
+        groups.push(isRoster(version)
           ? { id: Number(g.id), key, members: cleanNames(g.members) }
           : { id: Number(g.id), key, talent: clip(g.talent, 600), client: clip(g.client, 600) });
       }
@@ -215,7 +217,7 @@ export default async (req) => {
       const id = parts[2];
       const cfg = await readConfig(s);
       const gone = cfg.groups.find((x) => String(x.id) === id);
-      if (gone && versionOf(cfg) === "sey") {
+      if (gone && isRoster(versionOf(cfg))) {
         for (const p of await listPersons(s)) {
           if ((gone.members || []).some((n) => norm(n) === norm(p.name)) || String(p.extraGroup) === id) await s.delete(`person/${slug(p.name)}`);
         }

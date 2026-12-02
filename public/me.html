@@ -45,7 +45,9 @@ details summary{cursor:pointer;font-weight:700;padding:.4rem 0}
   const app = document.getElementById("app");
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
-  let people = [], groups = [], me = null, extraGroup = "";
+  let people = [], groups = [], me = null, extraGroup = "", version = "";
+  const isAI = () => version === "ai";
+  const AI_Q = "Think about one of the biggest AI transformation challenges your organization faces that you would like to make progress on in the next 3-6 months. Describe in 1-2 sentences the current reality you would like to change.";
 
   async function call(method, body){
     const r = await fetch("/api/people", {method, headers: {"content-type": "application/json"}, body: body ? JSON.stringify(body) : undefined, cache: "no-store"});
@@ -57,8 +59,8 @@ details summary{cursor:pointer;font-weight:700;padding:.4rem 0}
 
   function pick(keep){
     me = null;
-    app.innerHTML = `<h1>Enter your challenge</h1>
-      <p>Start typing your name, tap it, then type the challenge you’d like to see addressed.</p>
+    app.innerHTML = `<h1>${isAI() ? "Your AI transformation challenge" : "Enter your challenge"}</h1>
+      <p>${isAI() ? "Start typing your name, tap it, then answer the question." : "Start typing your name, tap it, then type the challenge you’d like to see addressed."}</p>
       <div class="search"><input id="find" type="text" placeholder="Start typing your name" autocomplete="off" autocapitalize="words" value="${esc(keep || "")}"></div>
       <div class="names" id="list"></div>
       <details id="other"><summary>My name isn’t listed</summary>
@@ -84,9 +86,9 @@ details summary{cursor:pointer;font-weight:700;padding:.4rem 0}
 
   function form(){
     app.innerHTML = `<h1>Hi, ${esc(me.name.split(" ")[0])}</h1>
-      <p>What is the challenge you’d like to see addressed? This is the one from your worksheet: a firm or practice area challenge (client-related or people/talent-related) to address in the next 6-12 months. One or two sentences is plenty.</p>
+      <p>${isAI() ? esc(AI_Q) : "What is the challenge you’d like to see addressed? This is the one from your worksheet: a firm or practice area challenge (client-related or people/talent-related) to address in the next 6-12 months. One or two sentences is plenty."}</p>
       <div class="card">
-        <div><label for="c1">The challenge I’d like to see addressed is…</label><textarea id="c1" maxlength="500"></textarea></div>
+        <div><label for="c1">${isAI() ? "The current reality I’d like to change is…" : "The challenge I’d like to see addressed is…"}</label><textarea id="c1" maxlength="500"></textarea></div>
         <p class="err" id="err"></p>
         <div class="row"><button class="btn primary" type="button" id="save">Save</button><button class="btn quiet" type="button" id="back">Not me</button></div>
         ${me.done ? '<p class="muted">Saving again replaces what you entered before.</p>' : ""}
@@ -95,12 +97,12 @@ details summary{cursor:pointer;font-weight:700;padding:.4rem 0}
     app.querySelector("#save").onclick = async () => {
       const c1 = app.querySelector("#c1").value.trim();
       const err = app.querySelector("#err");
-      if (!c1){ err.textContent = "Type your challenge first."; return; }
+      if (!c1){ err.textContent = isAI() ? "Type your answer first." : "Type your challenge first."; return; }
       const btn = app.querySelector("#save"); btn.disabled = true; err.textContent = "";
       try {
         await call("PUT", {name: me.name, group: extraGroup || undefined, challenges: [c1]});
         const mine = people.find(p => norm(p.name) === norm(me.name)); if (mine) mine.done = true; else people.push({name: me.name, done: true});
-        app.innerHTML = `<div class="card thanks"><div class="big">✔</div><h1>Your challenge is in</h1><p>It will be waiting on your team’s screen. Nothing else to do here.</p><button class="btn" type="button" id="again">Someone else, or edit mine</button></div>`;
+        app.innerHTML = `<div class="card thanks"><div class="big">✔</div><h1>${isAI() ? "Your answer is in" : "Your challenge is in"}</h1><p>It will be waiting on your team’s screen. Nothing else to do here.</p><button class="btn" type="button" id="again">Someone else, or edit mine</button></div>`;
         app.querySelector("#again").onclick = () => pick();
       } catch (e){ err.textContent = e.message; btn.disabled = false; }
     };
@@ -108,7 +110,7 @@ details summary{cursor:pointer;font-weight:700;padding:.4rem 0}
   }
 
   (async () => {
-    try { const r = await call("GET"); people = r.people || []; groups = r.groups || []; }
+    try { const r = await call("GET"); people = r.people || []; groups = r.groups || []; version = r.version || ""; }
     catch (e){ return message("This page isn’t open yet", "Ask your facilitator, then reload."); }
     pick();
   })();
