@@ -334,6 +334,7 @@ canvas.sketch.plain{background:#fff}
 </div>
 
 <script src="qrcode.js"></script>
+<script src="roster-import.js"></script>
 <script>
 /* ---------- tiny helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -2473,20 +2474,57 @@ const meUrl = () => new URL("me", location.href.split("#")[0]).href;
 function seyAddGroups(n){
   while (A.groups.length < n) A.groups.push(newGroup());
 }
+/* put one person in a group (creating groups as needed); returns "added", "dup" (already in a group) or "skip" */
+function seyAddPerson(name, no){
+  if (!name || !(no >= 1 && no <= 20)) return "skip";
+  seyAddGroups(no);
+  const g = A.groups.find(x => x.id === no); if (!g) return "skip";
+  if (A.groups.some(x => rosterNames(x).some(n => normName(n) === normName(name)))) return "dup";
+  g.rosterText = rosterNames(g).concat(name).join("\n"); A.dirty.add(g.id);
+  return "added";
+}
 function seyBulk(text){
   let added = 0, skipped = 0;
   text.split("\n").forEach(line => {
     line = line.trim(); if (!line) return;
     const m = line.match(/^(.*?)[\t,;]\s*(\d{1,2})\s*$/);
     if (!m){ skipped++; return; }
-    const name = m[1].replace(/^["']|["']$/g, "").trim(), no = parseInt(m[2], 10);
-    if (!name || no < 1 || no > 20){ skipped++; return; }
-    seyAddGroups(no);
-    const g = A.groups.find(x => x.id === no); if (!g) { skipped++; return; }
-    const have = rosterNames(g);
-    if (!have.some(x => normName(x) === normName(name))){ g.rosterText = have.concat(name).join("\n"); A.dirty.add(g.id); added++; }
+    const r = seyAddPerson(m[1].replace(/^["']|["']$/g, "").trim(), parseInt(m[2], 10));
+    if (r === "added") added++; else if (r === "skip") skipped++;
   });
   return {added, skipped};
+}
+/* Upload a roster: a CSV/text list, an Excel sheet, or a slide (PowerPoint or PDF) with a table of Group # and names. Shows what was found before anything is added. */
+async function seyReadUpload(file){
+  A.upl = {name: file.name, busy: true}; renderAdmin();
+  try {
+    const r = await RosterImport.fromFile(file);
+    A.upl = r.pairs.length ? {name: file.name, pairs: r.pairs, dupes: r.dupes} : {name: file.name, err: "No group numbers and names were found in that file. The list needs a Group # (or “Group 1”) next to each set of names."};
+  } catch (e){ A.upl = {name: file.name, err: e && e.message ? e.message : "Couldn’t read that file."}; }
+  renderAdmin();
+}
+function uploadCard(){
+  const u = A.upl, by = {};
+  if (u && u.pairs) u.pairs.forEach(p => { (by[p[0]] = by[p[0]] || []).push(p[1]); });
+  const nos = Object.keys(by).map(Number).sort((a, b) => a - b);
+  const inp = h("input", {type: "file", accept: ".csv,.tsv,.txt,.xlsx,.pptx,.pdf", class: "input", style: "width:auto;max-width:100%;min-height:0;padding:.5rem", onchange: e => { const f = e.target.files[0]; if (f) seyReadUpload(f); }});
+  return h("details", {class: "gcard", style: "gap:.6rem", open: !!u},
+    h("summary", {style: "cursor:pointer;font-weight:700"}, "Upload a roster (CSV, Excel, PowerPoint slide or PDF)"),
+    h("p", {class: "muted", style: "margin:.5rem 0"}, "Upload your group-assignment slide (.pptx or PDF) with a table of Group # and names, or a list in CSV/Excel (one row per group, one column per group, or Name + group number). You’ll see what was found before anything is added."),
+    inp,
+    u && u.busy ? h("p", {class: "muted"}, "Reading " + u.name + "…") : null,
+    u && u.err ? h("p", {style: "color:var(--brand-text);font-weight:700;margin:.4rem 0"}, u.err) : null,
+    u && u.pairs ? h("div", {style: "display:grid;gap:.5rem;margin-top:.4rem"},
+      h("p", {style: "margin:0;font-weight:700"}, "Found " + u.pairs.length + " people in " + nos.length + " group" + (nos.length === 1 ? "" : "s") + " in " + u.name + (u.dupes ? " (" + u.dupes + " repeated name" + (u.dupes === 1 ? "" : "s") + " skipped)" : "") + ":"),
+      nos.map(n => h("div", {}, h("b", {}, "Group " + n + ": "), by[n].join(", "))),
+      h("div", {class: "row"},
+        h("button", {class: "btn primary", onclick: async () => {
+          let added = 0, dup = 0, skip = 0;
+          u.pairs.forEach(p => { const r = seyAddPerson(p[1], p[0]); if (r === "added") added++; else if (r === "dup") dup++; else skip++; });
+          A.upl = null; renderAdmin(); await saveConfig(); renderAdmin();
+          toast(added + " name" + (added === 1 ? "" : "s") + " added" + (dup ? ", " + dup + " already in a group" : "") + (skip ? ", " + skip + " skipped (group number must be 1-20)" : ""));
+        }}, "Add to groups"),
+        h("button", {class: "btn quiet", onclick: () => { A.upl = null; renderAdmin(); }}, "Cancel"))) : null);
 }
 function seyGroupDone(g){ return (g.step || 0) >= STAGES_BY[A.version].length - 2; }
 
@@ -2527,6 +2565,7 @@ function adminListSey(){
         renderAdmin(); await saveConfig(); renderAdmin();
         toast(r.added + " name" + (r.added === 1 ? "" : "s") + " added" + (r.skipped ? ", " + r.skipped + " line" + (r.skipped === 1 ? "" : "s") + " skipped (need a name, then a group number)" : ""));
       }}, "Add to groups"), pasteMsg)));
+  setup.push(uploadCard());
   const cards = A.groups.map(g => {
     const done = seyGroupDone(g), cs = g.cur != null ? g.cur : g.step;
     const url = groupLink(g);
