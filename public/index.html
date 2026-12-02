@@ -2512,8 +2512,8 @@ function adminListSey(){
   if (!A.groups.length){
     setup.push(h("div", {class: "gcard", style: "gap:.8rem"},
       h("h3", {style: CARD_H}, "How many groups?"),
-      h("p", {class: "muted", style: "margin:0"}, "Choose 5 to 10. Then type or paste the names for each group."),
-      h("div", {class: "row"}, [5, 6, 7, 8, 9, 10].map(n => h("button", {class: "btn", onclick: async () => { seyAddGroups(n); renderAdmin(); await saveConfig(); renderAdmin(); }}, n + " groups")))));
+      h("p", {class: "muted", style: "margin:0"}, "Choose 5 to 12. Then type or paste the names for each group."),
+      h("div", {class: "row"}, [5, 6, 7, 8, 9, 10, 11, 12].map(n => h("button", {class: "btn", onclick: async () => { seyAddGroups(n); renderAdmin(); await saveConfig(); renderAdmin(); }}, n + " groups")))));
   }
   const paste = h("textarea", {class: "input", rows: 5, placeholder: "Jane Smith, 1\nAlex Lee, 1\nPat Doe, 2", style: "font-family:var(--sans);min-height:7rem"});
   const pasteMsg = h("span", {class: "muted"});
