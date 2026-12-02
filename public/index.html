@@ -187,6 +187,17 @@ canvas.sketch.plain{background:#fff}
 .canvaswrap.fill .padtools{position:sticky;top:var(--chrome-h,0px);z-index:6;background:var(--surface);padding-bottom:.3rem}
 .canvaswrap.fill .padstage{flex:1;min-height:0}
 .sketch.fill{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;background:#fff}
+/* fixed-ratio whiteboard (AI Transformation group brainstorm): same shape on every screen, never stretched */
+.canvaswrap.ratio .padstage{flex:none;width:min(100%,calc((100vh - 20.5rem) * var(--wbr)));aspect-ratio:var(--wbr);margin:0 auto;border:2px solid var(--line);border-radius:.6rem;overflow:hidden}
+.canvaswrap.ratio.expanded{position:fixed;inset:0;z-index:500;border-radius:0;border:0;padding:.6rem 1rem;overflow:auto;min-height:0}
+.canvaswrap.ratio.expanded .padstage{width:min(100%,calc((100vh - 8.5rem) * var(--wbr)))}
+.canvaswrap.ratio.expanded .padtools{top:0}
+.expandable{position:relative;cursor:zoom-in;min-width:0}
+.expandable.flexfill{flex:1 1 0;min-height:0;display:flex}
+.expand-hint{position:absolute;right:.5rem;bottom:.5rem;background:rgba(0,0,0,.72);color:#fff;font-size:.9rem;font-weight:700;border-radius:2rem;padding:.25rem .8rem;pointer-events:none}
+.zoomov{position:fixed;inset:0;z-index:1000;background:rgba(20,18,16,.82);display:flex;align-items:center;justify-content:center;padding:1rem}
+.zoomov .zoomx{position:absolute;top:.8rem;right:.8rem}
+.zoombox{display:block}
 .empty-pad{position:absolute;inset:0;display:grid;place-items:center;color:#8a8580;font-family:var(--serif);font-size:1.1rem}
 .review{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem;align-items:start}
 .adm{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;background:var(--bg);color:var(--ink)}
@@ -279,6 +290,25 @@ canvas.sketch.plain{background:#fff}
 .rep .rcR{grid-column:2;grid-row:2 / span 2}
 @media (max-width:1100px){.rep{height:auto;grid-template-columns:1fr;grid-template-rows:none}.rep .so-card{min-height:22rem}.rep .rcL1,.rep .rcL2,.rep .rcR{grid-column:auto;grid-row:auto}}
 
+/* AI Transformation report-out: big end-user picture on the left; problem and whiteboard stacked on the right */
+.rep.aiw{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-rows:auto minmax(0,.9fr) minmax(0,1.1fr)}
+.rep.aiw .aiU{grid-column:1;grid-row:2 / span 2}
+.rep.aiw .aiP{grid-column:2;grid-row:2}
+.rep.aiw .aiW{grid-column:2;grid-row:3}
+.rep.aiw .so-card h3{font-size:1.3rem}
+.rep.aiw .so-prob{font-size:1.2rem}
+.rep.aiw .ptop{flex-direction:column;align-items:stretch;gap:.6rem}
+.rep.aiw .pdraw{flex:0 0 auto;width:100%;max-width:30rem}
+.rep.aiw .prole{font-size:1.05rem}
+.rep.aiw .plists{font-size:.95rem;margin-top:.2rem}
+.rep.aiw .fitwrap{container-type:size}
+.rep.aiw .fitbox{width:min(100cqw,calc(100cqh * var(--asp)));height:auto;aspect-ratio:var(--asp);max-width:none}
+@media (max-width:1100px){.rep.aiw .aiU,.rep.aiw .aiP,.rep.aiw .aiW{grid-column:auto;grid-row:auto}}
+/* individual brainstorm (AI Transformation): end user gets the room, great thing stays compact */
+.so.userbig{grid-template-columns:minmax(0,1.55fr) minmax(0,.75fr)}
+.so.userbig .pdraw{flex:0 0 clamp(18rem,58%,40rem)}
+.so.userbig .plists{font-size:.95rem}
+.so.userbig .prole{font-size:1.05rem}
 /* footer */
 .nav{display:flex;align-items:center;gap:1rem;padding:.7rem var(--edge);border-top:2px solid var(--line);background:var(--surface);position:sticky;bottom:0;z-index:30}
 .nav .note-s{flex:1;font-size:.9rem;color:var(--muted)}
@@ -578,14 +608,12 @@ const SEY_GATES = {
 const AI_GATES = {
   challenge: SEY_GATES.challenge,
   hmw: () => !!S.focusId && S.notes.some(n => n.id === S.focusId) && !!aiHmw(),
-  persona: SEY_GATES.persona,
-  group: () => !!(S.sey.idea || "").trim()
+  persona: SEY_GATES.persona
 };
 const AI_GATE_MSG = {
   challenge: "Choose your team’s challenge to continue. Tap “Work on this one” under it.",
   hmw: "Tap the “I hate it when” your team chose, then finish your “How might we…” question to continue.",
-  persona: "Don’t forget to draw their picture!",
-  group: "Write your team’s best directional idea to continue."
+  persona: "Don’t forget to draw their picture!"
 };
 const gateOf = id => (isAI() ? AI_GATES : SEY_GATES)[id];
 const gateMsgOf = id => (isAI() ? AI_GATE_MSG : SEY_GATE_MSG)[id];
@@ -824,8 +852,8 @@ function placeShape(el, sh){ el.style.left = sh.x * 100 + "%"; el.style.top = sh
 /* Editable pad: freehand canvas + movable/resizable shapes. Auto-saves to S[key] and S.shapes[key]. */
 function sketchPad(key, opts){
   opts = opts || {};
-  const fill = !!opts.fill;
-  const cv = h("canvas", {class: "sketch" + (fill ? " fill" : "") + (opts.plain ? " plain" : ""), width: fill ? 1800 : 1000, height: fill ? 700 : 640});
+  const ratio = opts.ratio || 0, fill = !!opts.fill || !!ratio;
+  const cv = h("canvas", {class: "sketch" + (fill ? " fill" : "") + (opts.plain ? " plain" : ""), width: ratio ? 2400 : fill ? 1800 : 1000, height: ratio ? Math.round(2400 / ratio) : fill ? 700 : 640});
   pads = [{cv, key}];
   S.shapes[key] = S.shapes[key] || [];
   S.padAspect[key] = cv.width / cv.height;
@@ -951,13 +979,21 @@ function sketchPad(key, opts){
         h("button", {class: "btn sm", onclick: () => addShape("square")}, "■ Square")] : null,
       opts.stickies ? h("div", {class: "row", style: "gap:.3rem;margin:0 .4rem"}, h("span", {style: "font-weight:700"}, "Sticky note"),
         [0, 1, 2, 3].map(c => h("button", {class: "stkbtn", style: "background:" + STICKY[c], "aria-label": "Add sticky note", onclick: () => addSticky(c)}, "+"))) : null,
+      opts.expand ? h("button", {class: "btn sm", onclick: () => toggleExpand()}, h("span", {}, "⤢ Expand")) : null,
       h("button", {class: "btn sm quiet", onclick: () => { ctx.clearRect(0, 0, cv.width, cv.height); S[key] = null; S.shapes[key] = []; sel = null; drawShapes(); if (key === "drawing" && isSeyMode()){ S.sey.drew = false; refreshNext(); } }}, "Clear drawing")),
     opts.fill ? h("div", {class: "muted", style: "font-size:.9rem"}, "Draw with one finger or the pen. To scroll the page, drag with two fingers.") : null);
   drawShapes(); drawStickies();
-  const wrap = h("div", {class: "canvaswrap" + (fill ? " fill" : "")}, tools, h("div", {class: "padstage"}, cv, layer, stkLayer));
+  const wrap = h("div", {class: "canvaswrap" + (fill ? " fill" : "") + (ratio ? " ratio" : ""), style: ratio ? "--wbr:" + ratio : ""}, tools, h("div", {class: "padstage"}, cv, layer, stkLayer));
+  /* bigger working view for the whiteboard: same canvas, full screen; Esc or the button closes it */
+  function toggleExpand(){
+    const on = wrap.classList.toggle("expanded");
+    document.body.style.overflow = on ? "hidden" : "";
+    const b = tools.querySelector(".btn.sm span"); if (b) b.textContent = on ? "✕ Close" : "⤢ Expand";
+  }
+  if (opts.expand) document.addEventListener("keydown", function esc(e){ if (!wrap.isConnected){ document.removeEventListener("keydown", esc); document.body.style.overflow = ""; return; } if (e.key === "Escape" && wrap.classList.contains("expanded")) toggleExpand(); });
   /* big whiteboards size their bitmap to the space available */
   wrap.__fit = () => {
-    if (!fill) return;
+    if (!fill || ratio) return;
     const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
     cv.width = Math.round(r.width); cv.height = Math.round(r.height);
     setCtx(); S.padAspect[key] = cv.width / cv.height; restore();
@@ -978,6 +1014,21 @@ function sketchView(key, ratio){
   (S.stickies[key] || []).forEach(st => sl.append(h("div", {class: "stk", style: "--c:" + STICKY[st.color % 4] + ";left:" + st.x * 100 + "%;top:" + st.y * 100 + "%"}, h("div", {class: "stk-read"}, st.text || ""))));
   box.append(sl);
   return box;
+}
+/* click-to-enlarge for read-only pads (report-out / present): shows the same picture bigger, same shape */
+function openZoom(key, snap){
+  const prev = S; S = snap; let v; try { v = sketchView(key, "16/9"); } finally { S = prev; }
+  const asp = snap.padAspect[key] || 16 / 9;
+  const close = () => { ov.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") close(); };
+  const ov = h("div", {class: "zoomov", onclick: e => { if (e.target === ov) close(); }},
+    h("button", {class: "btn primary zoomx", onclick: close}, "✕ Close"),
+    h("div", {class: "zoombox", style: "width:min(96vw,calc((100vh - 5rem) * " + asp + "))"}, v));
+  document.addEventListener("keydown", esc); document.body.append(ov);
+}
+function expandable(node, key, fillSpace){
+  const snap = S;
+  return h("div", {class: "expandable" + (fillSpace ? " flexfill" : ""), title: "Click to expand", onclick: () => openZoom(key, snap)}, node, h("span", {class: "expand-hint"}, "⤢ Click to expand"));
 }
 function rPersona(){
   const c = C(), d2 = isD2();
@@ -1341,14 +1392,18 @@ function shareoutGrid(opts){
     h("div", {class: "plists"},
       S.pers.frust ? h("div", {}, lab("Frustrations"), listFrom(S.pers.frust)) : null,
       S.pers.wants ? h("div", {}, lab("Wants and needs"), listFrom(S.pers.wants)) : null));
-  const great = h("div", {class: "so-card", style: "flex:1 1 auto"},
+  const ub = !!(opts && opts.userBig);
+  const great = h("div", {class: "so-card", style: ub ? "flex:0 0 auto" : "flex:1 1 auto"},
     h("h3", {style: "margin-bottom:.5rem;font-size:1.25rem"}, "Our Great Thing" + (S.analogy ? ": " + S.analogy : "")),
     S.attrs.length ? h("div", {class: "chips", style: "gap:.4rem;align-content:flex-start"}, S.attrs.map(a => h("span", {class: "chip", style: "min-height:1.8rem;padding:0 .75rem;font-size:.84rem"}, a))) : h("p", {class: "muted", style: "margin:0"}, "No attributes listed yet."));
   const problem = h("div", {class: "so-card", style: withIdeas && !(opts && opts.big) ? "" : "flex:1 1 auto"},
     h("h3", {style: "margin-bottom:.3rem"}, "Our Problem"),
     h("p", {class: "so-prob", style: "margin:0;font-family:var(--serif);font-size:" + (withIdeas ? "1.05rem" : "1.35rem") + ";line-height:1.45"}, stmtText()));
   const ideas = h("div", {class: "so-card", style: opts && opts.big ? "flex:0 0 auto" : "flex:1 1 auto"}, h("h3", {}, "Our Ideas"), fitView("whiteboard", "2/1"));
-  return h("div", {class: "so" + (withIdeas ? "" : " lean") + (opts && opts.big ? " big" : "")}, h("div", {class: "so-col"}, persona, great), h("div", {class: "so-col"}, problem, withIdeas ? ideas : null));
+  if (ub) persona.style.flex = "1 1 auto";
+  return h("div", {class: "so" + (withIdeas ? "" : " lean") + (opts && opts.big ? " big" : "") + (ub ? " userbig" : "")},
+    ub ? [h("div", {class: "so-col"}, persona), h("div", {class: "so-col"}, problem, great)]
+       : [h("div", {class: "so-col"}, persona, great), h("div", {class: "so-col"}, problem, withIdeas ? ideas : null)]);
 }
 const CARD_H = "font-family:var(--serif);margin:0 0 .6rem;font-size:1.3rem";
 function listFrom(t){ const L = lines(t || ""); return L.length ? h("ul", {style: "margin:.2rem 0 0;padding-left:1.2rem"}, L.map(x => h("li", {style: "margin:.2rem 0"}, x))) : null; }
@@ -1831,7 +1886,7 @@ function rAiIndividual(){
     h("p", {}, "Review your problem statement, your “persona” chart and the list of the attributes of the product or service you described."),
     h("p", {style: "font-weight:700"}, "Now brainstorm ideas about how you might use one or more of the attributes of the “great thing” you chose to solve your team’s problem."),
     h("p", {}, "Spend no more than 5 minutes. Then move on to the Group Brainstorm on the next page."));
-  return {rail, work: [shareoutGrid({ideas: false})]};
+  return {rail, work: [shareoutGrid({ideas: false, userBig: true})]};
 }
 
 /* Step 8: the whiteboard stands in for the Surface Hub; the team writes down its best directional idea for the report-out */
@@ -1839,41 +1894,30 @@ function rAiGroup(){
   const rail = railWrap("group",
     h("p", {}, "Have each person share their ideas, recording them on your whiteboard so you can all see them."),
     h("p", {}, "As a group, brainstorm and come up with your ", h("b", {}, "best directional idea"), " for addressing the challenge you identified."),
-    h("div", {class: "ask"}, "Extra credit for creativity and branding!"));
-  const wb = sketchPad("whiteboard", {fill: true, skin: false, stickies: true});
-  const ta = h("textarea", {class: "input", rows: 2, style: "min-height:4.6rem;font-family:var(--serif);font-size:1.15rem", placeholder: "Give it a name, then describe it in a sentence or two", value: S.sey.idea || "",
-    oninput: e => { S.sey.idea = e.target.value; refreshNext(); }});
-  const card = h("div", {class: "board-card", style: "display:flex;flex-direction:column;gap:.4rem;flex:0 0 auto"},
-    h("label", {class: "label"}, "Our best directional idea is…"), ta, gateBox());
-  return {rail, work: [card, wb], after: () => {
-    wb.style.minHeight = "";
-    const nav = document.querySelector(".nav").offsetHeight;
-    const avail = window.innerHeight - wb.getBoundingClientRect().top - nav - 44;
-    if (avail > 200) wb.style.minHeight = Math.round(avail) + "px";
-    wb.__fit();
-  }};
+    h("div", {class: "ask"}, "Extra credit for creativity and branding!"),
+    h("p", {class: "muted"}, "Tap “Expand” above the whiteboard for a bigger canvas."));
+  /* fixed 16:9 canvas: it looks the same here, enlarged, and on the report-out */
+  return {rail, work: [sketchPad("whiteboard", {ratio: 16 / 9, skin: false, stickies: true, expand: true})]};
 }
 
 /* Report out: challenge and "How might we", end user, problem statement, and the team's best directional idea with its whiteboard */
 function aiReport(){
   const ch = seyChallenge(), hmw = aiHmw();
   const lab = t => h("p", {class: "label", style: "margin:.4rem 0 .05rem"}, t);
-  const user = h("div", {class: "so-card rcL1", style: "flex:1 1 auto"},
+  const user = h("div", {class: "so-card aiU", style: "flex:1 1 auto"},
     h("h3", {}, "Our End User" + (S.pers.name ? ": " + S.pers.name : "")),
-    h("div", {class: "ptop"}, h("div", {class: "pdraw"}, sketchView("drawing", "25/16")),
+    h("div", {class: "ptop"}, h("div", {class: "pdraw"}, expandable(sketchView("drawing", "25/16"), "drawing")),
       h("div", {style: "flex:1;min-width:0"},
         S.pers.role ? h("div", {class: "prole"}, S.pers.role) : null,
         h("div", {class: "plists"},
           S.pers.frust ? h("div", {}, lab("Frustrations"), listFrom(S.pers.frust)) : null,
           S.pers.wants ? h("div", {}, lab("Wants and needs"), listFrom(S.pers.wants)) : null))));
-  const prob = h("div", {class: "so-card rcL2", style: "flex:1 1 auto"}, h("h3", {}, "Our Problem Statement"),
-    hmw ? h("p", {style: "margin:0 0 .6rem;font-weight:700;font-family:var(--serif);font-size:1.15rem"}, hmw) : null,
-    h("p", {class: "so-prob", style: "margin:0;font-family:var(--serif);line-height:1.45;font-size:1.4rem"}, stmtText()));
-  const idea = (S.sey.idea || "").trim();
-  const best = h("div", {class: "so-card rcR", style: "flex:1 1 auto;display:flex;flex-direction:column;gap:.6rem"}, h("h3", {}, "Our Best Directional Idea"),
-    idea ? h("p", {style: "margin:0;font-family:var(--serif);font-size:1.5rem;line-height:1.35;font-weight:700"}, idea) : h("p", {class: "muted", style: "margin:0"}, "No idea written yet."),
-    h("div", {style: "flex:1 1 0;min-height:14rem;display:flex"}, fitView("whiteboard", "2/1")));
-  return h("div", {class: "rep", style: "grid-template-rows:auto minmax(0,1fr) minmax(0,1.3fr)"},
+  const prob = h("div", {class: "so-card aiP", style: "flex:1 1 auto"}, h("h3", {}, "Our Problem Statement"),
+    hmw ? h("p", {style: "margin:0 0 .5rem;font-weight:700;font-family:var(--serif);font-size:1.1rem"}, hmw) : null,
+    h("p", {class: "so-prob", style: "margin:0;font-family:var(--serif);line-height:1.45"}, stmtText()));
+  const best = h("div", {class: "so-card aiW", style: "flex:1 1 auto;display:flex;flex-direction:column"}, h("h3", {}, "Our Group Brainstorm"),
+    expandable(fitView("whiteboard", "16/9"), "whiteboard", true));
+  return h("div", {class: "rep aiw"},
     ch ? h("div", {class: "banner", style: "grid-column:1/-1;grid-row:1;font-size:1.3rem"}, h("b", {}, "Our challenge: "), ch) : null,
     user, prob, best);
 }
@@ -1899,7 +1943,6 @@ function fillAi(){
   S.drawing = sampleDrawing({bubble: "Who knows?"}); S.padAspect.drawing = 1000 / 640; S.sey.drew = true;
   S.whiteboard = sampleBoard(); S.padAspect.whiteboard = 1800 / 700;
   S.stickies.whiteboard = [{id: uid(), text: "Start with a 30-minute lunch, not a course", color: 0, x: 0.66, y: 0.1}];
-  S.sey.idea = "Test Kitchen: a standing 30-minute weekly session where one partner shows a real AI win on a real matter, and others try it the same week.";
   S.stage = 0;
 }
 function fillSey(){
@@ -2371,9 +2414,7 @@ async function renderSeyCanvas(st, meta){
       return xText(ctx, stmt, x, t, w, {size: 34 * s, font: XSERIF, lh: 1.4, draw: dd});
     };
     const bestIdea = (dd, x, yy, w) => {
-      let by = xText(ctx, "Our Best Directional Idea", x, yy, w, {size: 36 * s, font: XSERIF, weight: "700", draw: dd}) + 14 * s;
-      const it = (st.sey && st.sey.idea || "").trim();
-      by = (it ? xText(ctx, it, x, by, w, {size: 34 * s, font: XSERIF, weight: "700", lh: 1.4, draw: dd}) : xText(ctx, "No idea written yet.", x, by, w, {size: 26 * s, color: XC.muted, draw: dd})) + 20 * s;
+      const by = xText(ctx, "Our Group Brainstorm", x, yy, w, {size: 36 * s, font: XSERIF, weight: "700", draw: dd}) + 20 * s;
       const r = wbImg ? wbImg.width / wbImg.height : (asp.whiteboard || 2.57), iw = w, ih = iw / r;
       if (dd){
         ctx.fillStyle = "#fff"; ctx.strokeStyle = XC.line; ctx.lineWidth = 3; ctx.fillRect(x, by, iw, ih); ctx.strokeRect(x, by, iw, ih);
